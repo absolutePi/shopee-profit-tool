@@ -51,22 +51,36 @@ per_order = paid.groupby("หมายเลขคำสั่งซื้อ").
     all_known=("cost", lambda c: c.notna().all()), 
 ).reset_index()
 
-money = income[["หมายเลขคำสั่งซื้อ", "จำนวนเงินทั้งหมดที่โอนแล้ว (฿)"]].copy()
-money.columns = ["หมายเลขคำสั่งซื้อ", "transferred"]
+money = income[["หมายเลขคำสั่งซื้อ", "จำนวนเงินทั้งหมดที่โอนแล้ว (฿)",
+                "สินค้าราคาปกติ", "จำนวนเงินที่ทำการคืนให้ผู้ซื้อ"]].copy()
+money.columns = ["หมายเลขคำสั่งซื้อ", "transferred", "list_price", "refund"]
 money["หมายเลขคำสั่งซื้อ"] = money["หมายเลขคำสั่งซื้อ"].astype(str)
+money["revenue"] = money["list_price"] + money["refund"]  
 
 result = money.merge(per_order, on="หมายเลขคำสั่งซื้อ")
 returned = result["transferred"] <= 0                
 result.loc[returned, ["cost", "packing"]] = 0        
 result["profit"] = result["transferred"] - result["cost"] - result["packing"]
 
-known = result[result["all_known"]]   
+known = result[result["all_known"]]
+
+revenue = known["revenue"].sum()
+transferred = known["transferred"].sum()
+stock_cost = known["cost"].sum()
+packing = known["packing"].sum()
+total_cost = stock_cost + packing
+profit = known["profit"].sum()
+
 print(len(known), "of", len(result), "orders fully costed")
-print("transferred:", known["transferred"].sum())
-print("stock cost:", known["cost"].sum())
-print("packing:", known["packing"].sum())
-print("profit:", known["profit"].sum())
-print("margin: %.1f%%" % (known["profit"].sum() / known["transferred"].sum() * 100))
+print("revenue:", revenue)
+print("shopee fees:", revenue - transferred)
+print("transferred:", transferred)
+print("stock cost:", stock_cost)
+print("packing:", packing)
+print("total cost:", total_cost)
+print("profit:", profit)
+print("margin on payout: %.1f%%" % (profit / transferred * 100))
+print("margin on revenue: %.1f%%" % (profit / revenue * 100))
 
 os.makedirs("output", exist_ok=True)
 
@@ -74,11 +88,15 @@ summary = pd.DataFrame([{
     "month": MONTH,
     "orders_paid": len(result),
     "orders_costed": len(known),
-    "transferred": known["transferred"].sum(),
-    "stock_cost": known["cost"].sum(),
-    "packing": known["packing"].sum(),
-    "profit": known["profit"].sum(),
-    "margin_%": round(known["profit"].sum() / known["transferred"].sum() * 100, 1),
+    "revenue": revenue,
+    "shopee_fees": revenue - transferred,
+    "transferred": transferred,
+    "stock_cost": stock_cost,
+    "packing": packing,
+    "total_cost": total_cost,
+    "profit": profit,
+    "margin_payout_%": round(profit / transferred * 100, 1),
+    "margin_revenue_%": round(profit / revenue * 100, 1),
 }])
 
 with pd.ExcelWriter(f"output/report_{MONTH}_run{RUN_DATE}.xlsx") as writer:
