@@ -1,12 +1,15 @@
 import pandas as pd  
 import os 
 
-income = pd.read_excel("data/income_2026-11.xlsx", sheet_name="Income", header=5) 
+MONTH = str(pd.Period.now("M") - 1)
+PREV = str(pd.Period(MONTH) - 1)
+
+income = pd.read_excel(f"data/income_{MONTH}.xlsx", sheet_name="Income", header=5)
 income = income[income["หมายเลขคำสั่งซื้อ"].notna()] 
 
-oct_orders = pd.read_excel("data/orders_2026-10.xlsx", dtype={"หมายเลขคำสั่งซื้อ": str})
-nov_orders = pd.read_excel("data/orders_2026-11.xlsx", dtype={"หมายเลขคำสั่งซื้อ": str})
-orders = pd.concat([oct_orders, nov_orders]) 
+prev_orders = pd.read_excel(f"data/orders_{PREV}.xlsx", dtype={"หมายเลขคำสั่งซื้อ": str})
+this_orders = pd.read_excel(f"data/orders_{MONTH}.xlsx", dtype={"หมายเลขคำสั่งซื้อ": str})
+orders = pd.concat([prev_orders, this_orders])
 
 order_ids = set(orders["หมายเลขคำสั่งซื้อ"])  
 matched = income["หมายเลขคำสั่งซื้อ"].astype(str).isin(order_ids).sum()
@@ -63,7 +66,7 @@ print("margin: %.1f%%" % (known["profit"].sum() / known["transferred"].sum() * 1
 os.makedirs("output", exist_ok=True)
 
 summary = pd.DataFrame([{
-    "month": "2026-11",
+    "month": MONTH,
     "orders_paid": len(result),
     "orders_costed": len(known),
     "transferred": known["transferred"].sum(),
@@ -73,6 +76,6 @@ summary = pd.DataFrame([{
     "margin_%": round(known["profit"].sum() / known["transferred"].sum() * 100, 1),
 }])
 
-with pd.ExcelWriter("output/report_2026-11.xlsx") as writer:
+with pd.ExcelWriter(f"output/report_{MONTH}.xlsx") as writer:
     summary.to_excel(writer, sheet_name="Summary", index=False)
     result.to_excel(writer, sheet_name="Orders", index=False)
