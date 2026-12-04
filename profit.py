@@ -1,4 +1,5 @@
-import pandas as pd   
+import pandas as pd  
+import os 
 
 income = pd.read_excel("data/income_2026-11.xlsx", sheet_name="Income", header=5) 
 income = income[income["หมายเลขคำสั่งซื้อ"].notna()] 
@@ -58,3 +59,20 @@ print("stock cost:", known["cost"].sum())
 print("packing:", known["packing"].sum())
 print("profit:", known["profit"].sum())
 print("margin: %.1f%%" % (known["profit"].sum() / known["transferred"].sum() * 100))
+
+os.makedirs("output", exist_ok=True)
+
+summary = pd.DataFrame([{
+    "month": "2026-11",
+    "orders_paid": len(result),
+    "orders_costed": len(known),
+    "transferred": known["transferred"].sum(),
+    "stock_cost": known["cost"].sum(),
+    "packing": known["packing"].sum(),
+    "profit": known["profit"].sum(),
+    "margin_%": round(known["profit"].sum() / known["transferred"].sum() * 100, 1),
+}])
+
+with pd.ExcelWriter("output/report_2026-11.xlsx") as writer:
+    summary.to_excel(writer, sheet_name="Summary", index=False)
+    result.to_excel(writer, sheet_name="Orders", index=False)
