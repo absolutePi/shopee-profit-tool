@@ -1,0 +1,60 @@
+import pandas as pd   
+
+income = pd.read_excel("data/income_2026-11.xlsx", sheet_name="Income", header=5) 
+income = income[income["หมายเลขคำสั่งซื้อ"].notna()] 
+
+oct_orders = pd.read_excel("data/orders_2026-10.xlsx", dtype={"หมายเลขคำสั่งซื้อ": str})
+nov_orders = pd.read_excel("data/orders_2026-11.xlsx", dtype={"หมายเลขคำสั่งซื้อ": str})
+orders = pd.concat([oct_orders, nov_orders]) 
+
+order_ids = set(orders["หมายเลขคำสั่งซื้อ"])  
+matched = income["หมายเลขคำสั่งซื้อ"].astype(str).isin(order_ids).sum()
+print(matched, "of", len(income), "payouts matched")
+
+paid = orders[orders["หมายเลขคำสั่งซื้อ"].isin(set(income["หมายเลขคำสั่งซื้อ"].astype(str)))].copy()
+
+tabs = pd.read_excel("data/master_product.xlsx", sheet_name=None)
+
+cost = {}
+packing = {}
+for name, tab in tabs.items():
+    if name.startswith("_"):
+        continue
+    for _, row in tab.iterrows():
+        if pd.notna(row["cost"]):
+            option = "" if pd.isna(row["option"]) else str(row["option"]).strip()
+            key = (str(row["title"]).strip(), option)
+            cost[key] = row["cost"]
+            packing[key] = 0 if pd.isna(row["packing_cost"]) else row["packing_cost"]
+
+def key_of(title, option):
+    return (str(title).strip(), "" if pd.isna(option) else str(option).strip())
+
+keys = [key_of(t, o) for t, o in zip(paid["ชื่อสินค้า"], paid["ชื่อตัวเลือก"])]
+paid["cost"] = [cost.get(k) for k in keys]
+paid["packing"] = [packing.get(k) for k in keys]
+paid["line_cost"] = paid["cost"] * paid["จำนวน"]          
+paid["line_packing"] = paid["packing"] * paid["จำนวน"]
+
+per_order = paid.groupby("หมายเลขคำสั่งซื้อ").agg(
+    cost=("line_cost", "sum"),
+    packing=("line_packing", "sum"),
+    all_known=("cost", lambda c: c.notna().all()), 
+).reset_index()
+
+money = income[["หมายเลขคำสั่งซื้อ", "จำนวนเงินทั้งหมดที่โอนแล้ว (฿)"]].copy()
+money.columns = ["หมายเลขคำสั่งซื้อ", "transferred"]
+money["หมายเลขคำสั่งซื้อ"] = money["หมายเลขคำสั่งซื้อ"].astype(str)
+
+result = money.merge(per_order, on="หมายเลขคำสั่งซื้อ")
+returned = result["transferred"] <= 0                
+result.loc[returned, ["cost", "packing"]] = 0        
+result["profit"] = result["transferred"] - result["cost"] - result["packing"]
+
+known = result[result["all_known"]]   
+print(len(known), "of", len(result), "orders fully costed")
+print("transferred:", known["transferred"].sum())
+print("stock cost:", known["cost"].sum())
+print("packing:", known["packing"].sum())
+print("profit:", known["profit"].sum())
+print("margin: %.1f%%" % (known["profit"].sum() / known["transferred"].sum() * 100))
