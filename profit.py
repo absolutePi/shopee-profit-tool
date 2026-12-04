@@ -1,8 +1,13 @@
 import pandas as pd  
 import os 
 
-MONTH = str(pd.Period.now("M") - 1)
+today = pd.Timestamp.now()                      
+if today.day < 10:
+    MONTH = str(today.to_period("M") - 1)    
+else:
+    MONTH = str(today.to_period("M"))         
 PREV = str(pd.Period(MONTH) - 1)
+RUN_DATE = today.strftime("%Y-%m-%d")          
 
 income = pd.read_excel(f"data/income_{MONTH}.xlsx", sheet_name="Income", header=5)
 income = income[income["หมายเลขคำสั่งซื้อ"].notna()] 
@@ -76,6 +81,6 @@ summary = pd.DataFrame([{
     "margin_%": round(known["profit"].sum() / known["transferred"].sum() * 100, 1),
 }])
 
-with pd.ExcelWriter(f"output/report_{MONTH}.xlsx") as writer:
+with pd.ExcelWriter(f"output/report_{MONTH}_run{RUN_DATE}.xlsx") as writer:
     summary.to_excel(writer, sheet_name="Summary", index=False)
     result.to_excel(writer, sheet_name="Orders", index=False)
