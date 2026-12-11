@@ -1,5 +1,12 @@
 import pandas as pd  
-import os 
+import os
+import glob
+
+def find_file(pattern):
+    matches = sorted(glob.glob(pattern))   # every file whose name fits the pattern, A->Z
+    if not matches:
+        raise FileNotFoundError(f"No file matches {pattern}")
+    return matches[-1]                     # last = latest end date in the name
 
 today = pd.Timestamp.now()                      
 if today.day < 10:
@@ -7,13 +14,15 @@ if today.day < 10:
 else:
     MONTH = str(today.to_period("M"))         
 PREV = str(pd.Period(MONTH) - 1)
-RUN_DATE = today.strftime("%Y-%m-%d")          
+RUN_DATE = today.strftime("%Y-%m-%d")
+M = MONTH.replace("-", "")   # "2026-12" -> "202612", the way Shopee writes dates
+P = PREV.replace("-", "")
 
-income = pd.read_excel(f"data/income_{MONTH}.xlsx", sheet_name="Income", header=5)
+income = pd.read_excel(find_file(f"data/Income*{M}??_*.xlsx"), sheet_name="Income", header=5)
 income = income[income["หมายเลขคำสั่งซื้อ"].notna()] 
 
-prev_orders = pd.read_excel(f"data/orders_{PREV}.xlsx", dtype={"หมายเลขคำสั่งซื้อ": str})
-this_orders = pd.read_excel(f"data/orders_{MONTH}.xlsx", dtype={"หมายเลขคำสั่งซื้อ": str})
+prev_orders = pd.read_excel(find_file(f"data/Order.all.{P}??_*.xlsx"), dtype={"หมายเลขคำสั่งซื้อ": str})
+this_orders = pd.read_excel(find_file(f"data/Order.all.{M}??_*.xlsx"), dtype={"หมายเลขคำสั่งซื้อ": str})
 orders = pd.concat([prev_orders, this_orders])
 
 order_ids = set(orders["หมายเลขคำสั่งซื้อ"])  
