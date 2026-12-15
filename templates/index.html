@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shopee profit</title>
+<style>
+  :root { --ink:#262321; --muted:#6f6862; --line:#e6e1dc; --edge:#b9afa7; --accent:#a8492a; --tint:#f8f1ed; color-scheme:light }
+  * { box-sizing:border-box }
+  body { margin:0; background:#fff; color:var(--ink); font:15px/1.5 -apple-system,"Sukhumvit Set","Noto Sans Thai",sans-serif }
+  main { max-width:820px; margin:0 auto; padding:28px 20px 64px }
+  body.over { outline:3px dashed var(--accent); outline-offset:-10px }
+  h1 { font-size:20px; margin:0 } p { margin:6px 0 } .muted { color:var(--muted) } a { color:var(--accent) }
+  header { display:flex; justify-content:space-between; align-items:center; gap:16px }
+  .btn { display:inline-block; font:inherit; padding:8px 14px; border:1px solid var(--edge); border-radius:8px; background:#fff; color:var(--ink); text-decoration:none; cursor:pointer }
+  .btn:hover { background:var(--tint) } .btn.main,.btn[aria-current],.btn[aria-expanded=true] { background:var(--accent); border-color:var(--accent); color:#fff }
+  #files { position:absolute; opacity:0; width:1px; height:1px } #files:focus-visible + label { outline:2px solid var(--accent); outline-offset:2px }
+  .note { border:1px solid #d9a892; background:var(--tint); border-radius:8px; padding:12px 14px; margin:16px 0 }
+  .year { display:flex; align-items:center; gap:14px; margin:26px 0 10px; font-size:17px; font-weight:600 } .year a { text-decoration:none; padding:2px 10px; font-size:20px }
+  .months { display:grid; grid-template-columns:repeat(12,1fr); gap:6px } .months .btn { padding:8px 0; text-align:center }
+  .months .none:not([aria-current]) { border-color:transparent; color:var(--muted) }
+  .halves { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:14px 0 28px } .halves .btn { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 8px; padding:12px 16px } .halves .btn:not([aria-current]) span { color:var(--muted) }
+  h2 { font-size:18px; margin:0 } .head { display:flex; justify-content:space-between; align-items:baseline; gap:12px }
+  .big { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; margin:16px 0 } .big dt { color:var(--muted) } .big dd { margin:0 }
+  .big .n { font-size:36px; font-weight:650; line-height:1.25 } .big .s { font-size:13px; color:var(--muted) }
+  .panels { display:flex; flex-wrap:wrap; gap:10px; margin:24px 0 0 }
+  .panel { border:1px solid var(--line); border-radius:10px; padding:16px; margin-top:12px }
+  .add { display:flex; flex-wrap:wrap; gap:12px; align-items:end } .add label { color:var(--muted); font-size:13px }
+  .add input { display:block; width:160px; height:40px; margin-top:4px; font:inherit; font-size:15px; padding:0 12px; border:1px solid var(--edge); border-radius:8px; background:#fff; color:var(--ink) } .add .btn { height:40px }
+  .scroll { overflow:auto; max-height:440px; margin-top:12px }
+  table { border-collapse:collapse; width:100% } th,td { padding:8px 10px; text-align:right; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums }
+  th { font-size:13px; font-weight:500; color:var(--muted) } th:first-child,td:first-child,.l { text-align:left }
+  .link { font:inherit; border:0; padding:0; background:none; color:var(--accent); text-decoration:underline; cursor:pointer }
+  @media (max-width:640px) { .months { grid-template-columns:repeat(6,1fr) } .big { gap:12px } .big .n { font-size:23px } }
+  .owed { font-size:34px; font-weight:650; line-height:1.3 }
+</style>
+</head>
+<body><main>
+{% macro baht(x) %}{{ "−" if x|round < 0 }}฿{{ "{:,.0f}".format(x|abs) }}{% endmacro %}
+{% macro here() %}<input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="half" value="{{ half }}"><input type="hidden" name="panel" value="{{ panel or '' }}">{% endmacro %}
+
+<header>
+  <h1>Shopee profit</h1>
+  <form id="form" action="/upload" method="post" enctype="multipart/form-data">
+    <input id="files" type="file" name="files" accept=".xlsx" multiple>
+    <label id="status" for="files" class="btn" title="Or drop the files anywhere on this page">Add files</label>
+  </form>
+</header>
+
+{% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
+{% if not periods %}<p class="note">Drop your Shopee files anywhere on this page: income files, orders files and master_product. You can drop many months at once.</p>{% endif %}
+
+<nav aria-label="Month">
+  <div class="year">
+    <a href="{{ url_for('home', month='%d-12'|format(year - 1), half=half, panel=panel) }}" aria-label="Previous year">‹</a>{{ year }}<a href="{{ url_for('home', month='%d-01'|format(year + 1), half=half, panel=panel) }}" aria-label="Next year">›</a>
+  </div>
+  <div class="months">
+    {% for key, name in months %}
+    <a class="btn {{ 'none' if (key, 1) not in periods and (key, 2) not in periods }}" href="{{ url_for('home', month=key, half=half, panel=panel) }}" {% if key == month %}aria-current="true"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </div>
+  <div class="halves">
+    {% for h, label in [(0, "Whole month"), (1, "1–15"), (2, "16–%d"|format(last_day))] %}
+    {% set p = views[h] %}
+    <a class="btn" href="{{ url_for('home', month=month, half=h, panel=panel) }}" {% if h == half %}aria-current="true"{% endif %}><strong>{{ label }}</strong><span>{{ baht(p.profit) if p else "No files" }}</span></a>
+    {% endfor %}
+  </div>
+</nav>
+
+<section>
+  <div class="head"><h2>{{ start[8:]|int }}–{{ end[8:]|int }} {{ title }}</h2></div>
+  {% if current %}{% set c = current %}
+  {% if c.data_until < c.end %}<p class="muted">So far: your income files stop at {{ c.data_until }}.</p>{% endif %}
+  <dl class="big">
+    <div><dt>Revenue</dt><dd class="n">{{ baht(c.revenue_all) }}</dd><dd class="s">{{ c.orders_paid }} paid orders</dd></div>
+    <div><dt>Real margin</dt><dd class="n">{{ baht(c.profit) if c.orders_costed else "–" }}</dd><dd class="s">{% if c.orders_costed < c.orders_paid %}only {{ c.orders_costed }} of {{ c.orders_paid }} orders, {% endif %}{{ "after ads and spending" if ads else "no ads logged yet" }}</dd></div>
+    <div><dt>Margin %</dt><dd class="n">{{ ("%.1f%%"|format(c.profit / c.revenue * 100))|replace("-", "−") if c.revenue else "–" }}</dd><dd class="s">of {{ baht(c.revenue) }} revenue</dd></div>
+  </dl>
+  <p class="muted">{{ baht(c.revenue) }} revenue − {{ baht(c.revenue - c.transferred) }} Shopee fees − {{ baht(c.stock_cost) }} stock{% if ads %} − {{ baht(ads) }} ads{% endif %}{% if spending %} − {{ baht(spending) }} spending{% endif %} = {{ baht(c.profit) }}</p>
+  {% set no_cost = c.orders_paid - c.orders_costed - c.orders_unmatched %}
+  {% if no_cost %}<p class="muted">{{ no_cost }} of {{ c.orders_paid }} orders aren't in the margin because a product has no cost. <a href="{{ url_for('home', month=month, half=half, panel='products') }}">See which</a></p>{% endif %}
+  {% if c.orders_unmatched %}<p class="muted">{{ c.orders_unmatched }} of {{ c.orders_paid }} orders aren't in the margin because they're missing from your orders files. Add the orders file for this month and the month before.</p>{% endif %}
+  {% else %}
+  <p class="muted">No Shopee files for this period yet. You can still log ads and spending.</p>
+  {% endif %}
+
+  <div class="panels">
+    {% for key, label in [("mom", "Pay mom " ~ (baht(mom.owed) if mom else "–")), ("ads", "Ads " ~ baht(ads)), ("spending", "Spending " ~ baht(spending)), ("products", "Products sold")] %}
+    <a class="btn" role="button" aria-expanded="{{ 'true' if panel == key else 'false' }}" href="{{ url_for('home', month=month, half=half, panel=none if panel == key else key) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  {% if panel == "mom" %}
+  <div class="panel">
+    {% if mom %}
+    <div class="muted">{{ "Overpaid" if mom.owed < 0 else "Still to pay mom" }}, {{ start[8:]|int }}–{{ end[8:]|int }} {{ title }}</div>
+    <div class="owed">฿{{ "{:,.2f}".format(mom.owed|abs) }}</div>
+    <p class="muted">฿{{ "{:,.2f}".format(mom.cost) }} of mom's stock sold − ฿{{ "{:,.2f}".format(mom.paid) }} already paid</p>
+    {% if mom.unknown %}<p class="note"><strong>Not exact yet:</strong> {{ mom.unknown }} items from mom have no cost in your sheet, so they aren't included. They're listed below.</p>{% endif %}
+    {% elif current %}<p class="note">This was saved before "Pay mom" existed. Add this month's income and orders files again to work it out.</p>
+    {% else %}<p class="muted">No Shopee files for this period yet.</p>{% endif %}
+    <form class="add" action="/log" method="post" style="margin-top:16px">{{ here() }}
+      <label>Date paid<input type="date" name="day" value="{{ today }}" required></label>
+      <label>Note (optional)<input name="item" maxlength="100"></label>
+      <label>Paid for {{ title }} (฿)<input name="amount" inputmode="decimal" autocomplete="off" required></label>
+      <button class="btn main">Add payment</button>
+    </form>
+    {% if payments %}
+    <div class="scroll"><table>
+      <tr><th>Paid on</th><th class="l">Note</th><th>Amount</th><th></th></tr>
+      {% for x in payments %}
+      <tr><td>{{ x.day }}</td><td class="l">{{ x.item }}</td><td>฿{{ "{:,.2f}".format(x.amount) }}</td><td><form action="/log/delete" method="post">{{ here() }}<input type="hidden" name="id" value="{{ x.id }}"><button class="link" aria-label="Delete payment {{ x.day }}">Delete</button></form></td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% if mom %}
+    <div class="scroll"><table>
+      <tr><th>Mom's stock sold</th><th class="l">Option</th><th>Units</th><th>Cost</th></tr>
+      {% for p in products if p.mom_units %}
+      <tr><td>{{ p.product }}</td><td class="l">{{ p.option }}</td><td>{{ p.mom_units }}</td><td>{% if p.has_cost %}฿{{ "{:,.2f}".format(p.mom_cost) }}{% else %}<strong>No cost in sheet</strong>{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+  </div>
+  {% elif panel in ("ads", "spending") %}
+  <div class="panel">
+    <form class="add" action="/log" method="post">{{ here() }}
+      <label>Date<input type="date" name="day" value="{{ log_day }}" required></label>
+      <label>{{ "Note (optional)" if panel == "ads" else "What you bought" }}<input name="item" maxlength="100" {% if panel == "spending" %}required{% endif %}></label>
+      <label>Amount (฿)<input name="amount" inputmode="decimal" autocomplete="off" required></label>
+      <button class="btn main">Add</button>
+    </form>
+    {% if log %}
+    <div class="scroll"><table>
+      <tr><th>Date</th><th class="l">{{ "Note" if panel == "ads" else "Item" }}</th><th>Amount</th><th></th></tr>
+      {% for x in log %}
+      <tr><td>{{ x.day }}</td><td class="l">{{ x.item }}</td><td>{{ baht(x.amount) }}</td><td><form action="/log/delete" method="post">{{ here() }}<input type="hidden" name="id" value="{{ x.id }}"><button class="link" aria-label="Delete {{ x.day }} {{ x.item }}">Delete</button></form></td></tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="muted" style="margin-top:12px">Nothing logged in this period.</p>{% endif %}
+  </div>
+  {% elif panel == "products" %}
+  <div class="panel">
+    {% if products %}
+    <div class="scroll" style="margin-top:0"><table>
+      <tr><th>Product</th><th class="l">Option</th><th>Units</th><th>Stock cost</th></tr>
+      {% for p in products %}
+      <tr><td>{{ p.product }}</td><td class="l">{{ p.option }}</td><td>{{ p.units }}</td><td>{% if p.has_cost %}{{ baht(p.stock_cost) }}{% else %}<strong>No cost in sheet</strong>{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="muted">No Shopee files for this period yet.</p>{% endif %}
+  </div>
+  {% endif %}
+</section>
+</main>
+<script>
+  const files = document.getElementById("files");
+  const send = () => { document.getElementById("status").textContent = "Calculating…"; document.getElementById("form").submit(); };
+  files.onchange = () => files.files.length && send();
+  for (const e of ["dragover", "dragleave", "drop"]) document.addEventListener(e, ev => { ev.preventDefault(); document.body.classList.toggle("over", e === "dragover"); });
+  document.addEventListener("drop", ev => { if (ev.dataTransfer.files.length) { files.files = ev.dataTransfer.files; send(); } });
+  addEventListener("pageshow", e => e.persisted && location.reload());
+</script>
+</body></html>
